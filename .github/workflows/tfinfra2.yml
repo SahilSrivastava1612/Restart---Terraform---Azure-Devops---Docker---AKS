@@ -1,4 +1,4 @@
-name: Infra_Pipeline
+name: Infra_Pipeline2
 
 on:
   workflow_dispatch:
