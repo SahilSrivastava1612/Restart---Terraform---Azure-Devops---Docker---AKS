@@ -1,0 +1,159 @@
+name: Infra_Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      terraformAction:
+        description: "Terraform Action"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+          - destroy
+
+      tfvarsFile:
+        description: "Terraform tfvars file"
+        required: true
+        default: "UAT.terraform.tfvars"
+        type: string
+
+      workingDirectory:
+        description: "Terraform Working Directory"
+        required: true
+        default: "Environments"
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+
+#######################################################
+# TERRAFORM PLAN
+#######################################################
+
+  terraform_plan:
+    name: Terraform Plan
+    runs-on: self-hosted
+
+    env:
+      WORK_DIR: ${{ github.event.inputs.workingDirectory }}
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Azure Login
+        uses: Azure/login@v2
+        with:
+          client-id: ${{ secrets.CLIENT_ID }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          subscription-id: ${{ secrets.SUBSCRIPTION_ID }}
+
+      - name: Terraform Fmt
+        working-directory: ${{ env.WORK_DIR }}
+        run: terraform fmt
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORK_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: ${{ env.WORK_DIR }}
+        run: terraform validate -no-color
+
+      - name: Terraform Plan
+        working-directory: ${{ env.WORK_DIR }}
+        run: |
+          terraform plan \
+          -var-file="${{ github.event.inputs.tfvarsFile }}" \
+          -input=false \
+          -no-color
+
+#######################################################
+# TERRAFORM APPLY
+#######################################################
+
+  terraform_apply:
+    name: Terraform Apply
+    needs: terraform_plan
+
+    if: github.event.inputs.terraformAction == 'apply'
+
+    runs-on: self-hosted
+
+    # Environment par approval configure karna hoga
+    environment: INFRA_UAT
+
+    env:
+      WORK_DIR: ${{ github.event.inputs.workingDirectory }}
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Azure Login
+        uses: Azure/login@v2
+        with:
+          client-id: ${{ secrets.CLIENT_ID }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          subscription-id: ${{ secrets.SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORK_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Apply
+        working-directory: ${{ env.WORK_DIR }}
+        run: |
+          terraform apply \
+          -var-file="${{ github.event.inputs.tfvarsFile }}" \
+          -auto-approve \
+          -input=false
+
+#######################################################
+# TERRAFORM DESTROY
+#######################################################
+
+  terraform_destroy:
+    name: Terraform Destroy
+    needs: terraform_plan
+
+    if: github.event.inputs.terraformAction == 'destroy'
+
+    runs-on: self-hosted
+
+    # Environment par approval configure karna hoga
+    environment: INFRA_UAT
+
+    env:
+      WORK_DIR: ${{ github.event.inputs.workingDirectory }}
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Azure Login
+        uses: Azure/login@v2
+        with:
+          client-id: ${{ secrets.CLIENT_ID }}
+          tenant-id: ${{ secrets.TENANT_ID }}
+          subscription-id: ${{ secrets.SUBSCRIPTION_ID }}
+
+      - name: Terraform Init
+        working-directory: ${{ env.WORK_DIR }}
+        run: terraform init -input=false
+
+      - name: Terraform Destroy
+        working-directory: ${{ env.WORK_DIR }}
+        run: |
+          terraform destroy \
+          -var-file="${{ github.event.inputs.tfvarsFile }}" \
+          -auto-approve \
+          -input=false
